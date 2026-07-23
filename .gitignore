@@ -1,0 +1,10 @@
+# Sorties du backtest — regenerees a chaque run, inutile de versionner
+pead_trades.csv
+trades_*.csv
+rapport.txt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
