@@ -1,0 +1,7 @@
+# Necessaire uniquement pour le backtest (pead_backtest.py).
+# alert_logger.py n'a AUCUNE dependance : il n'utilise que la stdlib,
+# pour ne jamais alourdir ni fragiliser le chemin d'alerte du bot.
+yfinance
+pandas
+numpy
+scipy

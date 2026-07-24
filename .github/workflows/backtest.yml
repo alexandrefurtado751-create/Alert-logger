@@ -1,0 +1,77 @@
+# .github/workflows/backtest.yml
+#
+# Lance le backtest une fois par mois sur les alertes accumulees
+# et t'envoie le rapport. Separe du workflow d'alerte : si ce job
+# echoue, ton bot continue de tourner normalement.
+
+name: Backtest mensuel PEAD
+
+on:
+  schedule:
+    - cron: "0 8 1 * *"   # 1er du mois, 08:00 UTC
+  workflow_dispatch:       # bouton manuel dans l'onglet Actions
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer les dependances
+        run: pip install yfinance pandas numpy scipy
+
+      - name: Verifier la taille de l'echantillon
+        id: check
+        run: |
+          if [ ! -f alerts.csv ]; then
+            echo "Aucun log d'alerte." && exit 1
+          fi
+          N=$(($(wc -l < alerts.csv) - 1))
+          echo "count=$N" >> $GITHUB_OUTPUT
+          echo "$N alertes accumulees"
+          if [ "$N" -lt 30 ]; then
+            echo "Moins de 30 alertes : resultats non concluants, mais on lance quand meme."
+          fi
+
+      - name: Lancer le backtest (entree conservatrice)
+        run: |
+          python pead_backtest.py alerts.csv \
+            --entry next_open \
+            --out trades_next_open.csv | tee rapport.txt
+
+      - name: Lancer la variante (entree au close)
+        run: |
+          echo "" >> rapport.txt
+          echo "===== VARIANTE : entree same_close =====" >> rapport.txt
+          python pead_backtest.py alerts.csv \
+            --entry same_close \
+            --out trades_same_close.csv | tee -a rapport.txt
+
+      - name: Archiver les resultats
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-${{ github.run_number }}
+          path: |
+            rapport.txt
+            trades_*.csv
+          retention-days: 90
+
+      # Optionnel : reutilise les secrets SMTP de ton workflow d'alerte
+      - name: Envoyer le rapport par email
+        if: success()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "Backtest PEAD — ${{ steps.check.outputs.count }} alertes"
+          to: ${{ secrets.MAIL_TO }}
+          from: Bot EDGAR
+          body: file://rapport.txt
